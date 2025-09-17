@@ -35,7 +35,7 @@ struct MyBehaviour {
 
 /// 启动网络任务
 pub async fn start(
-    command_receiver: &mut Receiver<NetworkCommand>,
+    mut command_receiver: Receiver<NetworkCommand>,
     event_sender: Sender<NetworkEvent>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let key = libp2p::identity::Keypair::generate_ed25519();
@@ -81,6 +81,34 @@ pub async fn start(
     // 合并监听网络事件和前端命令
     loop {
         tokio::select! {
+            command = command_receiver.recv() => {
+                if let Some(command) = command {
+                    match command {
+                        NetworkCommand::SendMessage(msg) => {
+                            let chat_topic = gossipsub::IdentTopic::new("chat");
+                            if let Err(e) = swarm
+                                .behaviour_mut()
+                                .gossipsub
+                                .publish(chat_topic, msg.as_bytes())
+                            {
+                                eprintln!("Failed to send message: {}", e);
+                            }
+                        }
+                        NetworkCommand::SubscribeTopic(topic) => {
+                            let topic = gossipsub::IdentTopic::new(topic);
+                            if let Err(e) = swarm.behaviour_mut().gossipsub.subscribe(&topic) {
+                                eprintln!("Failed to subscribe to topic: {}", e);
+                            }
+                        }
+                        NetworkCommand::UnsubscribeTopic(topic) => {
+                            let topic = gossipsub::IdentTopic::new(topic);
+                            if swarm.behaviour_mut().gossipsub.unsubscribe(&topic) {
+                                eprintln!("Failed to unsubscribe from topic: {}", topic);
+                            }
+                        }
+                    }
+                }
+            }
             event = swarm.select_next_some() => {
                 match event {
                     SwarmEvent::Behaviour(event) => match event {
@@ -134,34 +162,6 @@ pub async fn start(
                     }
                     _ => {
                         eprintln!("Unhandled swarm event");
-                    }
-                }
-            }
-            command = command_receiver.recv() => {
-                if let Some(command) = command {
-                    match command {
-                        NetworkCommand::SendMessage(msg) => {
-                            let chat_topic = gossipsub::IdentTopic::new("chat");
-                            if let Err(e) = swarm
-                                .behaviour_mut()
-                                .gossipsub
-                                .publish(chat_topic, msg.as_bytes())
-                            {
-                                eprintln!("Failed to send message: {}", e);
-                            }
-                        }
-                        NetworkCommand::SubscribeTopic(topic) => {
-                            let topic = gossipsub::IdentTopic::new(topic);
-                            if let Err(e) = swarm.behaviour_mut().gossipsub.subscribe(&topic) {
-                                eprintln!("Failed to subscribe to topic: {}", e);
-                            }
-                        }
-                        NetworkCommand::UnsubscribeTopic(topic) => {
-                            let topic = gossipsub::IdentTopic::new(topic);
-                            if swarm.behaviour_mut().gossipsub.unsubscribe(&topic) {
-                                eprintln!("Failed to unsubscribe from topic: {}", topic);
-                            }
-                        }
                     }
                 }
             }
