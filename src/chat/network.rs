@@ -83,13 +83,6 @@ impl Libp2pMessaging {
             })?
             .build();
 
-        // Listen on all interfaces
-        swarm.listen_on("/ip4/0.0.0.0/tcp/0".parse().unwrap())?;
-
-        // Subscribe to default topic
-        let chat_topic = gossipsub::IdentTopic::new("chat");
-        swarm.behaviour_mut().gossipsub.subscribe(&chat_topic)?;
-
         Ok(Self {
             swarm,
             command_receiver,
@@ -98,6 +91,19 @@ impl Libp2pMessaging {
     }
 
     pub async fn run(&mut self) {
+        // Listen on all interfaces
+        self.swarm
+            .listen_on("/ip4/0.0.0.0/tcp/0".parse().unwrap())
+            .unwrap();
+
+        // Subscribe to default topic
+        let chat_topic = gossipsub::IdentTopic::new("chat");
+        self.swarm
+            .behaviour_mut()
+            .gossipsub
+            .subscribe(&chat_topic)
+            .unwrap();
+
         println!("Libp2p messaging started, waiting for events...");
 
         loop {
@@ -180,7 +186,7 @@ impl Libp2pMessaging {
                     }
                 }
             }
-            tokio::time::sleep(Duration::from_millis(5000)).await;
+            tokio::time::sleep(Duration::from_millis(200)).await;
         }
     }
 }
